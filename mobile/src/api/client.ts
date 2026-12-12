@@ -21,11 +21,11 @@ const IS_LOCALHOST = /(^https?:\/\/)?(localhost|127\.0\.0\.1)/i.test(API_BASE_UR
 
 function buildConnectionError(): string {
   if (RAW_API_URL && !HAS_VALID_API_URL) {
-    return `عيمة EXPO_PUBLIC_API_URL غير صالحة (${RAW_API_URL}). يجب أن تكون رابطًا كاملًا يبدأ بـ https:// مثل https://korrasa-api.onrender.com ثم أعد بناء الـ APK.`;
+    return `قيمة EXPO_PUBLIC_API_URL غير صالحة (${RAW_API_URL}). يجب أن تكون رابطًا كاملًا يبدأ بـ https:// مثل https://korrasa-api.onrender.com ثم أعد بناء الـ APK.`;
   }
 
   return IS_LOCALHOST
-    ? `التطبيق غير متصل بخادم حقيقي (${API_BASE_URL}). ارفع الخادم ȧلخلفي واضبط EXPO_PUBLIC_API_URL ثم أعد بناء الـ APK.`
+    ? `التطبيق غير متصل بخادم حقيقي (${API_BASE_URL}). ارفع الخادم الخلفي واضبط EXPO_PUBLIC_API_URL ثم أعد بناء الـ APK.`
     : `تعذر الاتصال بالخادم (${API_BASE_URL}). تأكد من اتصال الإنترنت أو من أن الخادم يعمل.`;
 }
 
