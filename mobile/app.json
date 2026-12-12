@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "الكراسة الصفرا",
+    "slug": "el-korrasa-el-safra",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "korrasasafra",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#FFFDF5",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.korrasasafra.app",
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "ar"
+      }
+    },
+    "android": {
+      "package": "com.korrasasafra.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#F5C518"
+      }
+    },
+    "extra": {
+      "supportsRTL": true
+    }
+  }
+}

@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Build outputs
+dist/
+.next/
+.expo/
+android/
+ios/
+
+# Logs & Artifacts
+*.log
+artifacts/
+coverage/

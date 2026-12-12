@@ -1,0 +1,719 @@
+// Prisma Schema for El Korrasa El Safra (الكراسة الصفرا)
+// Database: PostgreSQL
+// Note: WalletAccounts and WalletLedgerEntries are schema-prepared ONLY for future licensed phases.
+// No real wallet balance transfers or fund custody are active in Phase 1.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+  DELETED
+}
+
+enum FriendRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum GroupRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum OccasionPrivacyLevel {
+  PUBLIC_LINK
+  FRIENDS_ONLY
+  INVITED_ONLY
+  SPECIFIC_GROUPS
+}
+
+enum OccasionStatus {
+  DRAFT
+  UPCOMING
+  ONGOING
+  COMPLETED
+  CANCELLED
+  HIDDEN_BY_ADMIN
+}
+
+enum RsvpStatus {
+  PENDING
+  GOING
+  MAYBE
+  DECLINED
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCESSFUL
+  FAILED
+  CANCELLED
+  REFUNDED
+  DISPUTED
+}
+
+enum PaymentProviderType {
+  PAYMOB
+  FAWRY
+  ACCEPT
+  SANDBOX_MOCK
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  PROCESSING
+  COMPLETED
+  REJECTED
+}
+
+enum NotificationType {
+  FRIEND_REQUEST
+  FRIEND_ACCEPTED
+  OCCASION_INVITATION
+  OCCASION_REMINDER
+  GIFT_RECEIVED
+  PAYMENT_SUCCESS
+  PAYMENT_FAILED
+  OCCASION_UPDATED
+  OCCASION_CANCELLED
+  ADMIN_ANNOUNCEMENT
+}
+
+enum ReportTargetType {
+  USER
+  OCCASION
+  GIFT_MESSAGE
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum WalletAccountStatus {
+  INACTIVE_FUTURE_USE
+}
+
+// ==========================================
+// 1. USERS, PROFILES, SESSIONS & DEVICES
+// ==========================================
+
+model User {
+  id                  String     @id @default(uuid()) @db.Uuid
+  phoneNumber         String     @unique @map("phone_number") @db.VarChar(20) // Format: +201xxxxxxxxx
+  phoneVerifiedAt     DateTime?  @map("phone_verified_at")
+  username            String?    @unique @db.VarChar(50)
+  passwordHash        String?    @map("password_hash") @db.VarChar(255)
+  status              UserStatus @default(ACTIVE)
+  deletionRequestedAt DateTime?  @map("deletion_requested_at")
+  deletedAt           DateTime?  @map("deleted_at")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+
+  profile              UserProfile?
+  devices              Device[]
+  sessions             UserSession[]
+  otpVerifications     OtpVerification[]
+  sentFriendRequests   FriendRequest[]       @relation("SentFriendRequests")
+  recvFriendRequests   FriendRequest[]       @relation("ReceivedFriendRequests")
+  friendshipsA         Friendship[]          @relation("FriendshipUserA")
+  friendshipsB         Friendship[]          @relation("FriendshipUserB")
+  blockedUsers         UserBlock[]           @relation("Blocker")
+  blockedByUsers       UserBlock[]           @relation("Blocked")
+  ownedGroups          Group[]               @relation("GroupOwner")
+  groupMemberships     GroupMember[]
+  createdOccasions     Occasion[]            @relation("OccasionCreator")
+  occasionInvitations  OccasionInvitation[]  @relation("InvitedUser")
+  sentGifts            Gift[]                @relation("GiftSender")
+  receivedGifts        Gift[]                @relation("GiftRecipient")
+  paymentsMade         Payment[]             @relation("PayerUser")
+  notifications        Notification[]
+  notificationSettings UserNotificationSetting?
+  reportsFiled         Report[]              @relation("Reporter")
+  reportsAgainst       Report[]              @relation("ReportedUser")
+  walletAccount        WalletAccount?
+
+  @@index([phoneNumber])
+  @@index([username])
+  @@index([status])
+  @@map("users")
+}
+
+model UserProfile {
+  id                   String   @id @default(uuid()) @db.Uuid
+  userId               String   @unique @map("user_id") @db.Uuid
+  fullName             String   @map("full_name") @db.VarChar(120)
+  bio                  String?  @db.VarChar(500)
+  avatarUrl            String?  @map("avatar_url") @db.Text
+  city                 String?  @db.VarChar(80)
+  allowSearchByPhone   Boolean  @default(true) @map("allow_search_by_phone")
+  showOccasionsToFriends Boolean @default(true) @map("show_occasions_to_friends")
+  preferredLanguage    String   @default("ar-EG") @map("preferred_language") @db.VarChar(10)
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([fullName])
+  @@map("user_profiles")
+}
+
+model Device {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  deviceUuid String   @map("device_uuid") @db.VarChar(128)
+  platform   String   @db.VarChar(20) // ios | android | web
+  deviceName String?  @map("device_name") @db.VarChar(120)
+  pushToken  String?  @map("push_token") @db.Text
+  lastIp     String?  @map("last_ip") @db.VarChar(45)
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions UserSession[]
+
+  @@unique([userId, deviceUuid])
+  @@index([userId, isActive])
+  @@map("devices")
+}
+
+model UserSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  deviceId         String?   @map("device_id") @db.Uuid
+  refreshTokenHash String    @map("refresh_token_hash") @db.VarChar(255)
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device Device? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+model OtpVerification {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String?   @map("user_id") @db.Uuid
+  phoneNumber String    @map("phone_number") @db.VarChar(20)
+  purpose     String    @db.VarChar(30) // REGISTER | LOGIN | ACCOUNT_RECOVERY | PHONE_CHANGE
+  codeHash    String    @map("code_hash") @db.VarChar(255)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5) @map("max_attempts")
+  expiresAt   DateTime  @map("expires_at")
+  verifiedAt  DateTime? @map("verified_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([phoneNumber, purpose, createdAt])
+  @@map("otp_verifications")
+}
+
+model UserBlock {
+  id        String   @id @default(uuid()) @db.Uuid
+  blockerId String   @map("blocker_id") @db.Uuid
+  blockedId String   @map("blocked_id") @db.Uuid
+  reason    String?  @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  blocker User @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("user_blocks")
+}
+
+// ==========================================
+// 2. FRIENDSHIPS & SOCIAL GROUPS
+// ==========================================
+
+model FriendRequest {
+  id          String              @id @default(uuid()) @db.Uuid
+  senderId    String              @map("sender_id") @db.Uuid
+  receiverId  String              @map("receiver_id") @db.Uuid
+  status      FriendRequestStatus @default(PENDING)
+  respondedAt DateTime?           @map("responded_at")
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+
+  sender   User @relation("SentFriendRequests", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("ReceivedFriendRequests", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, receiverId])
+  @@index([receiverId, status])
+  @@map("friend_requests")
+}
+
+model Friendship {
+  id        String   @id @default(uuid()) @db.Uuid
+  userAId   String   @map("user_a_id") @db.Uuid // Always lexicographically smaller UUID
+  userBId   String   @map("user_b_id") @db.Uuid // Always lexicographically larger UUID
+  createdAt DateTime @default(now()) @map("created_at")
+
+  userA User @relation("FriendshipUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB User @relation("FriendshipUserB", fields: [userBId], references: [id], onDelete: Cascade)
+
+  @@unique([userAId, userBId])
+  @@index([userBId])
+  @@map("friendships")
+}
+
+model Group {
+  id          String   @id @default(uuid()) @db.Uuid
+  ownerId     String   @map("owner_id") @db.Uuid
+  name        String   @db.VarChar(100)
+  description String?  @db.VarChar(300)
+  icon        String?  @db.VarChar(50)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  owner           User                   @relation("GroupOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members         GroupMember[]
+  occasionShares  OccasionPrivacyGroup[]
+
+  @@index([ownerId])
+  @@map("groups")
+}
+
+model GroupMember {
+  id        String    @id @default(uuid()) @db.Uuid
+  groupId   String    @map("group_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  role      GroupRole @default(MEMBER)
+  joinedAt  DateTime  @default(now()) @map("joined_at")
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId])
+  @@map("group_members")
+}
+
+// ==========================================
+// 3. OCCASIONS, PRIVACY, GUESTS & INVITATIONS
+// ==========================================
+
+model OccasionType {
+  id          String     @id @default(uuid()) @db.Uuid
+  slug        String     @unique @db.VarChar(50)
+  nameAr      String     @map("name_ar") @db.VarChar(80)
+  nameEn      String     @map("name_en") @db.VarChar(80)
+  icon        String?    @db.VarChar(50)
+  colorHex    String?    @map("color_hex") @db.VarChar(10)
+  isSystem    Boolean    @default(true) @map("is_system")
+  isActive    Boolean    @default(true) @map("is_active")
+  sortOrder   Int        @default(0) @map("sort_order")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  occasions Occasion[]
+
+  @@index([isActive, sortOrder])
+  @@map("occasion_types")
+}
+
+model Occasion {
+  id               String         @id @default(uuid()) @db.Uuid
+  creatorId        String         @map("creator_id") @db.Uuid
+  occasionTypeId   String         @map("occasion_type_id") @db.Uuid
+  customTypeName   String?        @map("custom_type_name") @db.VarChar(80)
+  title            String         @db.VarChar(160)
+  honoreeNames     String         @map("honoree_names") @db.VarChar(200)
+  description      String?        @db.Text
+  coverImageUrl    String?        @map("cover_image_url") @db.Text
+  eventDate        DateTime       @map("event_date") @db.Date
+  startTime        String         @map("start_time") @db.VarChar(10) // HH:mm
+  endTime          String?        @map("end_time") @db.VarChar(10)
+  venueAddress     String         @map("venue_address") @db.VarChar(255)
+  latitude         Decimal?       @db.Decimal(10, 7)
+  longitude        Decimal?       @db.Decimal(10, 7)
+  mapsUrl          String?        @map("maps_url") @db.Text
+  shareSlug        String         @unique @map("share_slug") @db.VarChar(24)
+  status           OccasionStatus @default(UPCOMING)
+  acceptsGifts     Boolean        @default(true) @map("accepts_gifts")
+  cancelledReason  String?        @map("cancelled_reason") @db.VarChar(255)
+  deletedAt        DateTime?      @map("deleted_at")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  creator      User                 @relation("OccasionCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  occasionType OccasionType         @relation(fields: [occasionTypeId], references: [id])
+  privacy      OccasionPrivacy?
+  guests       OccasionGuest[]
+  invitations  OccasionInvitation[]
+  gifts        Gift[]
+  reports      Report[]
+
+  @@index([creatorId, status])
+  @@index([eventDate, status])
+  @@index([shareSlug])
+  @@map("occasions")
+}
+
+model OccasionPrivacy {
+  id                 String               @id @default(uuid()) @db.Uuid
+  occasionId         String               @unique @map("occasion_id") @db.Uuid
+  level              OccasionPrivacyLevel @default(FRIENDS_ONLY)
+  allowGuestListView Boolean              @default(false) @map("allow_guest_list_view")
+  allowPublicGifts   Boolean              @default(true) @map("allow_public_gifts")
+  updatedAt          DateTime             @updatedAt @map("updated_at")
+
+  occasion      Occasion               @relation(fields: [occasionId], references: [id], onDelete: Cascade)
+  allowedGroups OccasionPrivacyGroup[]
+
+  @@map("occasion_privacy")
+}
+
+model OccasionPrivacyGroup {
+  id                String   @id @default(uuid()) @db.Uuid
+  occasionPrivacyId String   @map("occasion_privacy_id") @db.Uuid
+  groupId           String   @map("group_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  occasionPrivacy OccasionPrivacy @relation(fields: [occasionPrivacyId], references: [id], onDelete: Cascade)
+  group           Group           @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([occasionPrivacyId, groupId])
+  @@map("occasion_privacy_groups")
+}
+
+model OccasionGuest {
+  id          String     @id @default(uuid()) @db.Uuid
+  occasionId  String     @map("occasion_id") @db.Uuid
+  guestName   String     @map("guest_name") @db.VarChar(120)
+  guestPhone  String?    @map("guest_phone") @db.VarChar(20)
+  rsvpStatus  RsvpStatus @default(PENDING) @map("rsvp_status")
+  notes       String?    @db.VarChar(255)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  occasion Occasion @relation(fields: [occasionId], references: [id], onDelete: Cascade)
+
+  @@index([occasionId, rsvpStatus])
+  @@map("occasion_guests")
+}
+
+model OccasionInvitation {
+  id            String     @id @default(uuid()) @db.Uuid
+  occasionId    String     @map("occasion_id") @db.Uuid
+  invitedUserId String     @map("invited_user_id") @db.Uuid
+  rsvpStatus    RsvpStatus @default(PENDING) @map("rsvp_status")
+  respondedAt   DateTime?  @map("responded_at")
+  remindedAt    DateTime?  @map("reminded_at")
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+
+  occasion    Occasion @relation(fields: [occasionId], references: [id], onDelete: Cascade)
+  invitedUser User     @relation("InvitedUser", fields: [invitedUserId], references: [id], onDelete: Cascade)
+
+  @@unique([occasionId, invitedUserId])
+  @@index([invitedUserId, rsvpStatus])
+  @@map("occasion_invitations")
+}
+
+// ==========================================
+// 4. GIFTS (النقوط) & PAYMENTS
+// ==========================================
+
+model Gift {
+  id               String   @id @default(uuid()) @db.Uuid
+  occasionId       String   @map("occasion_id") @db.Uuid
+  senderUserId     String?  @map("sender_user_id") @db.Uuid // Nullable for web guest gifts
+  recipientUserId  String   @map("recipient_user_id") @db.Uuid
+  senderDisplayName String  @map("sender_display_name") @db.VarChar(120)
+  isAnonymous      Boolean  @default(false) @map("is_anonymous")
+  amountEgp        Decimal  @map("amount_egp") @db.Decimal(12, 2)
+  serviceFeeEgp    Decimal  @default(0) @map("service_fee_egp") @db.Decimal(12, 2)
+  totalAmountEgp   Decimal  @map("total_amount_egp") @db.Decimal(12, 2)
+  currency         String   @default("EGP") @db.VarChar(3)
+  message          String?  @db.VarChar(500)
+  receiptNumber    String   @unique @map("receipt_number") @db.VarChar(40)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  occasion  Occasion  @relation(fields: [occasionId], references: [id], onDelete: Restrict)
+  sender    User?     @relation("GiftSender", fields: [senderUserId], references: [id], onDelete: SetNull)
+  recipient User      @relation("GiftRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
+  payment   Payment?
+  reports   Report[]
+
+  @@index([occasionId, createdAt])
+  @@index([senderUserId, createdAt])
+  @@index([recipientUserId, createdAt])
+  @@map("gifts")
+}
+
+model Payment {
+  id                String              @id @default(uuid()) @db.Uuid
+  giftId            String              @unique @map("gift_id") @db.Uuid
+  payerUserId       String?             @map("payer_user_id") @db.Uuid
+  provider          PaymentProviderType
+  idempotencyKey    String              @unique @map("idempotency_key") @db.VarChar(128)
+  providerOrderId   String?             @unique @map("provider_order_id") @db.VarChar(128)
+  checkoutUrl       String?             @map("checkout_url") @db.Text
+  amountEgp         Decimal             @map("amount_egp") @db.Decimal(12, 2)
+  serviceFeeEgp     Decimal             @default(0) @map("service_fee_egp") @db.Decimal(12, 2)
+  totalAmountEgp    Decimal             @map("total_amount_egp") @db.Decimal(12, 2)
+  currency          String              @default("EGP") @db.VarChar(3)
+  status            PaymentStatus       @default(PENDING)
+  failureReason     String?             @map("failure_reason") @db.VarChar(255)
+  paidAt            DateTime?           @map("paid_at")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+
+  gift         Gift                 @relation(fields: [giftId], references: [id], onDelete: Restrict)
+  payer        User?                @relation("PayerUser", fields: [payerUserId], references: [id], onDelete: SetNull)
+  transactions PaymentTransaction[]
+  webhooks     PaymentWebhook[]
+  refunds      Refund[]
+
+  @@index([status, createdAt])
+  @@index([payerUserId, status])
+  @@map("payments")
+}
+
+model PaymentTransaction {
+  id                  String              @id @default(uuid()) @db.Uuid
+  paymentId           String              @map("payment_id") @db.Uuid
+  provider            PaymentProviderType
+  providerTxId        String?             @unique @map("provider_tx_id") @db.VarChar(128)
+  eventType           String              @map("event_type") @db.VarChar(50) // INIT | CALLBACK | VERIFY | REFUND
+  amountEgp           Decimal             @map("amount_egp") @db.Decimal(12, 2)
+  status              PaymentStatus
+  rawPayloadSanitized Json?               @map("raw_payload_sanitized")
+  createdAt           DateTime            @default(now()) @map("created_at")
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId, createdAt])
+  @@map("payment_transactions")
+}
+
+model PaymentWebhook {
+  id                String              @id @default(uuid()) @db.Uuid
+  paymentId         String?             @map("payment_id") @db.Uuid
+  provider          PaymentProviderType
+  providerEventId   String?             @unique @map("provider_event_id") @db.VarChar(128)
+  signatureValid    Boolean             @map("signature_valid")
+  processed         Boolean             @default(false)
+  processingError   String?             @map("processing_error") @db.Text
+  headersSanitized  Json?               @map("headers_sanitized")
+  payload           Json
+  receivedAt        DateTime            @default(now()) @map("received_at")
+  processedAt       DateTime?           @map("processed_at")
+
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([provider, processed, receivedAt])
+  @@map("payment_webhooks")
+}
+
+model Refund {
+  id               String       @id @default(uuid()) @db.Uuid
+  paymentId        String       @map("payment_id") @db.Uuid
+  requestedByAdmin String?      @map("requested_by_admin") @db.Uuid
+  amountEgp        Decimal      @map("amount_egp") @db.Decimal(12, 2)
+  reason           String       @db.VarChar(300)
+  status           RefundStatus @default(REQUESTED)
+  providerRefundId String?      @map("provider_refund_id") @db.VarChar(128)
+  processedAt      DateTime?    @map("processed_at")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  payment Payment    @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  admin   AdminUser? @relation(fields: [requestedByAdmin], references: [id], onDelete: SetNull)
+
+  @@index([paymentId, status])
+  @@map("refunds")
+}
+
+// ==========================================
+// 5. NOTIFICATIONS & SETTINGS
+// ==========================================
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  type      NotificationType
+  title     String           @db.VarChar(140)
+  body      String           @db.VarChar(500)
+  data      Json?
+  isRead    Boolean          @default(false) @map("is_read")
+  readAt    DateTime?        @map("read_at")
+  pushedAt  DateTime?        @map("pushed_at")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model UserNotificationSetting {
+  id                    String   @id @default(uuid()) @db.Uuid
+  userId                String   @unique @map("user_id") @db.Uuid
+  pushEnabled           Boolean  @default(true) @map("push_enabled")
+  friendRequests        Boolean  @default(true) @map("friend_requests")
+  occasionInvitations   Boolean  @default(true) @map("occasion_invitations")
+  occasionReminders     Boolean  @default(true) @map("occasion_reminders")
+  giftsAndPayments      Boolean  @default(true) @map("gifts_and_payments")
+  adminAnnouncements    Boolean  @default(true) @map("admin_announcements")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_notification_settings")
+}
+
+// ==========================================
+// 6. REPORTS, ADMIN, AUDIT LOGS & SETTINGS
+// ==========================================
+
+model Report {
+  id              String           @id @default(uuid()) @db.Uuid
+  reporterUserId  String           @map("reporter_user_id") @db.Uuid
+  targetType      ReportTargetType @map("target_type")
+  reportedUserId  String?          @map("reported_user_id") @db.Uuid
+  occasionId      String?          @map("occasion_id") @db.Uuid
+  giftId          String?          @map("gift_id") @db.Uuid
+  reason          String           @db.VarChar(120)
+  details         String?          @db.Text
+  status          ReportStatus     @default(OPEN)
+  resolvedById    String?          @map("resolved_by_id") @db.Uuid
+  resolutionNote  String?          @map("resolution_note") @db.Text
+  resolvedAt      DateTime?        @map("resolved_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  reporter     User       @relation("Reporter", fields: [reporterUserId], references: [id], onDelete: Cascade)
+  reportedUser User?      @relation("ReportedUser", fields: [reportedUserId], references: [id], onDelete: SetNull)
+  occasion     Occasion?  @relation(fields: [occasionId], references: [id], onDelete: SetNull)
+  gift         Gift?      @relation(fields: [giftId], references: [id], onDelete: SetNull)
+  resolvedBy   AdminUser? @relation(fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@map("reports")
+}
+
+model AdminRole {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String      @unique @db.VarChar(50) // SUPER_ADMIN | FINANCE_ADMIN | MODERATOR | SUPPORT
+  description String?     @db.VarChar(255)
+  permissions Json        // Array of permission strings
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  admins AdminUser[]
+
+  @@map("admin_roles")
+}
+
+model AdminUser {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique @db.VarChar(150)
+  fullName     String    @map("full_name") @db.VarChar(120)
+  passwordHash String    @map("password_hash") @db.VarChar(255)
+  roleId       String    @map("role_id") @db.Uuid
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  role            AdminRole  @relation(fields: [roleId], references: [id])
+  auditLogs       AuditLog[]
+  resolvedReports Report[]
+  refunds         Refund[]
+
+  @@index([roleId, isActive])
+  @@map("admin_users")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  adminUserId String?  @map("admin_user_id") @db.Uuid
+  actorType   String   @map("actor_type") @db.VarChar(20) // ADMIN | SYSTEM | USER
+  actorId     String?  @map("actor_id") @db.Uuid
+  action      String   @db.VarChar(100)
+  entityType  String   @map("entity_type") @db.VarChar(60)
+  entityId    String?  @map("entity_id") @db.Uuid
+  beforeState Json?    @map("before_state")
+  afterState  Json?    @map("after_state")
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  adminUser AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  key         String   @id @db.VarChar(100)
+  value       Json
+  description String?  @db.VarChar(255)
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+}
+
+// ==========================================
+// 7. FUTURE WALLET SCHEMA (INACTIVE / PLACEHOLDER ONLY)
+// ==========================================
+
+model WalletAccount {
+  id               String              @id @default(uuid()) @db.Uuid
+  userId           String              @unique @map("user_id") @db.Uuid
+  currency         String              @default("EGP") @db.VarChar(3)
+  status           WalletAccountStatus @default(INACTIVE_FUTURE_USE)
+  cachedBalanceEgp Decimal             @default(0) @map("cached_balance_egp") @db.Decimal(12, 2)
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+
+  user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries WalletLedgerEntry[]
+
+  @@map("wallet_accounts")
+}
+
+model WalletLedgerEntry {
+  id              String   @id @default(uuid()) @db.Uuid
+  walletAccountId String   @map("wallet_account_id") @db.Uuid
+  entryType       String   @map("entry_type") @db.VarChar(20) // CREDIT | DEBIT
+  amountEgp       Decimal  @map("amount_egp") @db.Decimal(12, 2)
+  referenceType   String   @map("reference_type") @db.VarChar(40)
+  referenceId     String   @map("reference_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  walletAccount WalletAccount @relation(fields: [walletAccountId], references: [id], onDelete: Restrict)
+
+  @@index([walletAccountId, createdAt])
+  @@map("wallet_ledger_entries")
+}
