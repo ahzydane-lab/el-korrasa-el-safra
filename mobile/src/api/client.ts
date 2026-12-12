@@ -6,11 +6,28 @@ import { useAuthStore } from '../store/authStore';
  * على هاتف أندرويد لا تشير localhost إلى جهاز الكمبيوتر بل إلى الهاتف نفسه،
  * لذلك يجب أن تكون القيمة رابطًا عامًا مثل https://korrasa-api.onrender.com
  */
-const CONFIGURED_API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').trim().replace(/\/+$/, '');
+const RAW_API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').trim().replace(/\/+$/, '');
 
-export const API_BASE_URL = CONFIGURED_API_URL || 'http://localhost:4000';
+/**
+ * القيمة صالحة فقط إذا كانت رابطًا كاملًا يبدأ بـ http أو https.
+ * اسم الخدمة وحده (مثل korrasa-api) ليس رابطًا، وكان يمرّ سابقًا فيصبح
+ * fetch('korrasa-api/auth/...') ويفشل برسالة اتصال مضللة.
+ */
+const HAS_VALID_API_URL = /^https?:\/\/[^\s/]+/i.test(RAW_API_URL);
+
+export const API_BASE_URL = HAS_VALID_API_URL ? RAW_API_URL : 'http://localhost:4000';
 
 const IS_LOCALHOST = /(^https?:\/\/)?(localhost|127\.0\.0\.1)/i.test(API_BASE_URL);
+
+function buildConnectionError(): string {
+  if (RAW_API_URL && !HAS_VALID_API_URL) {
+    return `قيمة EXPO_PUBLIC_API_URL غير صالحة (${RAW_API_URL}). يجب أن تكون رابطًا كاملًا يبدأ بـ https:// مثل https://korrasa-api.onrender.com ثم أعد بناء الـ APK.`;
+  }
+
+  return IS_LOCALHOST
+    ? `التطبيق غير متصل بخادم حقيقي (${API_BASE_URL}). ارفع الخادم الخلفي واضبط EXPO_PUBLIC_API_URL ثم أعد بناء الـ APK.`
+    : `تعذر الاتصال بالخادم (${API_BASE_URL}). تأكد من اتصال الإنترنت أو من أن الخادم يعمل.`;
+}
 
 export async function apiRequest<T>(
   path: string,
@@ -33,11 +50,7 @@ export async function apiRequest<T>(
       headers,
     });
   } catch {
-    throw new Error(
-      IS_LOCALHOST
-        ? `التطبيق غير متصل بخادم حقيقي (${API_BASE_URL}). ارفع الخادم الخلفي واضبط EXPO_PUBLIC_API_URL ثم أعد بناء الـ APK.`
-        : `تعذر الاتصال بالخادم (${API_BASE_URL}). تأكد من اتصال الإنترنت أو من أن الخادم يعمل.`
-    );
+    throw new Error(buildConnectionError());
   }
 
   const rawBody = await response.text();
