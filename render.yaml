@@ -26,6 +26,8 @@ services:
         generateValue: true
       - key: OTP_PROVIDER
         value: mock
+      - key: OTP_DEBUG_RETURN_CODE
+        value: "true"
       - key: PAYMENT_PROVIDER
         value: sandbox_mock
       - key: STORAGE_DRIVER
