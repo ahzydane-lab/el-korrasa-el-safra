@@ -18,6 +18,12 @@ const envSchema = z.object({
   ADMIN_JWT_SECRET: z.string().min(16).default('dev-only-admin-secret-key-32-chars'),
   OTP_PROVIDER: z.enum(['mock', 'victorylink', 'twilio', 'infobip']).default('mock'),
   OTP_EXPIRY_SECONDS: z.coerce.number().int().positive().default(300),
+  // مع OTP_PROVIDER=mock لا يُرسَل SMS حقيقي، والرمز يُطبع في سجل الخادم فقط.
+  // هذا الخيار يُرجع الرمز في رد الـ API أيضًا حتى في الإنتاج، للتجربة قبل ربط مزوّد SMS.
+  OTP_DEBUG_RETURN_CODE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   PAYMENT_PROVIDER: z.enum(['sandbox_mock', 'paymob', 'fawry']).default('sandbox_mock'),
   PAYMENT_DEFAULT_FEE_PERCENT: z.coerce.number().min(0).default(2.5),
   PAYMENT_DEFAULT_FEE_FIXED_EGP: z.coerce.number().min(0).default(3.0),
