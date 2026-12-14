@@ -5,6 +5,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { apiRequest } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import { colors, spacing, typography } from '../theme/designSystem';
+import { BellIcon, HomeIcon, NotebookIcon, UserIcon } from '../components/NavIcons';
+import type { NavIconProps } from '../components/NavIcons';
 import {
   LoginScreen,
   OnboardingScreen,
@@ -69,13 +71,13 @@ type RouteState =
   | { name: 'Report' };
 
 interface NavButtonProps {
-  icon: string;
+  Icon: React.ComponentType<NavIconProps>;
   label: string;
   active?: boolean;
   onPress: () => void;
 }
 
-function NavButton({ icon, label, active, onPress }: NavButtonProps) {
+function NavButton({ Icon, label, active, onPress }: NavButtonProps) {
   return (
     <TouchableOpacity
       style={styles.navButton}
@@ -85,7 +87,9 @@ function NavButton({ icon, label, active, onPress }: NavButtonProps) {
       accessibilityLabel={label}
       accessibilityState={{ selected: !!active }}
     >
-      <Text style={[styles.navIcon, active && styles.navIconActive]}>{icon}</Text>
+      <View style={styles.navIconWrap}>
+        <Icon size={22} color={active ? colors.textPrimary : colors.textMuted} />
+      </View>
       <Text style={[styles.navLabel, active && styles.navLabelActive]} numberOfLines={1}>
         {label}
       </Text>
@@ -170,22 +174,22 @@ export function AppNavigator() {
           />
           <View style={[styles.bottomBar, { paddingBottom: insets.bottom + spacing.sm }]}>
             <NavButton
-              icon="👤"
+              Icon={UserIcon}
               label="حسابي"
               onPress={() => setRoute({ name: 'Profile' })}
             />
             <NavButton
-              icon="🔔"
+              Icon={BellIcon}
               label="الإشعارات"
               onPress={() => setRoute({ name: 'Notifications' })}
             />
             <NavButton
-              icon="📒"
+              Icon={NotebookIcon}
               label="كراستي"
               onPress={() => setRoute({ name: 'Notebook' })}
             />
             <NavButton
-              icon="🏠"
+              Icon={HomeIcon}
               label="الرئيسية"
               active
               onPress={() => setRoute({ name: 'Home' })}
@@ -310,8 +314,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: spacing.xs,
   },
-  navIcon: { fontSize: 20, lineHeight: 24, opacity: 0.65 },
-  navIconActive: { opacity: 1 },
+  navIconWrap: {
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   navLabel: {
     ...typography.caption,
     fontSize: 11,
