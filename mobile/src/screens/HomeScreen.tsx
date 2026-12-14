@@ -105,7 +105,7 @@ export function HomeScreen({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.md, paddingBottom: spacing.xxl },
+  content: { padding: spacing.md, paddingBottom: spacing.md },
   header: { alignItems: 'flex-end', marginBottom: spacing.md },
   greeting: { ...typography.h1, color: colors.textPrimary },
   subGreeting: { ...typography.body, color: colors.textSecondary, marginTop: spacing.xs },
