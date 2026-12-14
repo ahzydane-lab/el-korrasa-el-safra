@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import * as Linking from 'expo-linking';
-import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiRequest } from '../api/client';
 import { useAuthStore } from '../store/authStore';
 import { colors, spacing, typography } from '../theme/designSystem';
@@ -67,8 +68,34 @@ type RouteState =
   | { name: 'Help' }
   | { name: 'Report' };
 
+interface NavButtonProps {
+  icon: string;
+  label: string;
+  active?: boolean;
+  onPress: () => void;
+}
+
+function NavButton({ icon, label, active, onPress }: NavButtonProps) {
+  return (
+    <TouchableOpacity
+      style={styles.navButton}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: !!active }}
+    >
+      <Text style={[styles.navIcon, active && styles.navIconActive]}>{icon}</Text>
+      <Text style={[styles.navLabel, active && styles.navLabelActive]} numberOfLines={1}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
 export function AppNavigator() {
   const user = useAuthStore((s) => s.user);
+  const insets = useSafeAreaInsets();
   const [route, setRoute] = useState<RouteState>({ name: 'Splash' });
   const [occasions, setOccasions] = useState<OccasionCardItem[]>([]);
 
@@ -92,7 +119,7 @@ export function AppNavigator() {
   }, [user, route.name]);
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       {route.name === 'Splash' && (
         <SplashScreen onFinish={() => setRoute(user ? { name: 'Home' } : { name: 'Onboarding' })} />
       )}
@@ -129,7 +156,7 @@ export function AppNavigator() {
         />
       )}
       {route.name === 'Home' && (
-        <View style={{ flex: 1 }}>
+        <View style={styles.homeRoot}>
           <HomeScreen
             userName={user?.fullName || 'صديقي'}
             occasions={occasions}
@@ -141,19 +168,28 @@ export function AppNavigator() {
               setRoute({ name: 'SendGift', occasionId: id, occasionTitle: 'مناسبة' })
             }
           />
-          <View style={styles.bottomBar}>
-            <TouchableOpacity onPress={() => setRoute({ name: 'Profile' })}>
-              <Text style={styles.navItem}>👤 حسابي</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setRoute({ name: 'Notifications' })}>
-              <Text style={styles.navItem}>🔔 الإشعارات</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setRoute({ name: 'Notebook' })}>
-              <Text style={styles.navItem}>📒 كراستي</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setRoute({ name: 'Home' })}>
-              <Text style={styles.navItem}>🏠 الرئيسية</Text>
-            </TouchableOpacity>
+          <View style={[styles.bottomBar, { paddingBottom: insets.bottom + spacing.sm }]}>
+            <NavButton
+              icon="👤"
+              label="حسابي"
+              onPress={() => setRoute({ name: 'Profile' })}
+            />
+            <NavButton
+              icon="🔔"
+              label="الإشعارات"
+              onPress={() => setRoute({ name: 'Notifications' })}
+            />
+            <NavButton
+              icon="📒"
+              label="كراستي"
+              onPress={() => setRoute({ name: 'Notebook' })}
+            />
+            <NavButton
+              icon="🏠"
+              label="الرئيسية"
+              active
+              onPress={() => setRoute({ name: 'Home' })}
+            />
           </View>
         </View>
       )}
@@ -257,13 +293,31 @@ export function AppNavigator() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
+  homeRoot: { flex: 1 },
   bottomBar: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    paddingVertical: spacing.sm,
+    alignItems: 'center',
+    minHeight: 56,
+    paddingTop: spacing.sm,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
-  navItem: { ...typography.caption, fontWeight: '700', color: colors.textPrimary },
+  navButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: spacing.xs,
+  },
+  navIcon: { fontSize: 20, lineHeight: 24, opacity: 0.65 },
+  navIconActive: { opacity: 1 },
+  navLabel: {
+    ...typography.caption,
+    fontSize: 11,
+    lineHeight: 15,
+    marginTop: 2,
+    color: colors.textSecondary,
+  },
+  navLabelActive: { color: colors.textPrimary, fontWeight: '700' },
 });

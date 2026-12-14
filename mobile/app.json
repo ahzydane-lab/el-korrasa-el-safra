@@ -17,6 +17,15 @@
         "CFBundleDevelopmentRegion": "ar"
       }
     },
+    "androidStatusBar": {
+      "translucent": true,
+      "backgroundColor": "#00000000",
+      "barStyle": "dark-content"
+    },
+    "androidNavigationBar": {
+      "backgroundColor": "#FFFFFF",
+      "barStyle": "dark-content"
+    },
     "android": {
       "package": "com.korrasasafra.app",
       "adaptiveIcon": {
